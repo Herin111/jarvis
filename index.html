@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ta">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>என் ஜார்விஸ்</title>
+<style>
+:root{--bg:#fff7d6;--ink:#1c2150;--go:#2746d8;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#161a3a;--ink:#fff3bf;--go:#4664f5;color-scheme:dark}}
+body{margin:0;padding:24px;font-family:system-ui,sans-serif;background:var(--bg);color:var(--ink);text-align:center}
+button{font:inherit;border:0;border-radius:50%;width:180px;height:180px;background:var(--go);color:#fff;font-size:22px;margin:24px}
+p{font-size:18px;line-height:1.6}
+</style>
+</head>
+<body>
+<h1>என் ஜார்விஸ்</h1>
+<button id="mic">பேசு</button>
+<p id="heard">பட்டனை அழுத்தி பேசுங்க</p>
+<p id="reply"></p>
+<div id="sources"></div>
+<script>
+const heard = document.getElementById('heard');
+const reply = document.getElementById('reply');
+const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+// Voice settings: pitch 0-2, rate 0.1-10
+function speak(text, then) {
+  reply.textContent = text;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'ta-IN';
+  u.pitch = 1.8;
+  u.rate = 1.05;
+  if (then) u.onend = then;
+  speechSynthesis.speak(u);
+}
+
+const open = (msg, url) => speak(msg, () => location.href = url);
+const q = encodeURIComponent;
+
+function run(cmd) {
+  const c = cmd.toLowerCase();
+  const strip = words => cmd.replace(words, '').trim();
+  if (/யூடியூப்|youtube/.test(c))
+    open('யூடியூப் திறக்கிறேன்', 'https://www.youtube.com/results?search_query=' + q(strip(/யூடியூப்(பில்|ல)?|youtube/gi)));
+  else if (/தேடு|கூகுள்|google/.test(c))
+    open('கூகுள்ல தேடுறேன்', 'https://www.google.com/search?q=' + q(strip(/கூகுள்(ல|ளில்)?|google|தேடு/gi)));
+  else if (/இன்ஸ்டா|insta/.test(c))
+    open('இன்ஸ்டாகிராம் திறக்கிறேன்', 'https://www.instagram.com/');
+  else if (/சாட்ஜிபி|சாட் ஜிபி|chatgpt|chat gpt/.test(c))
+    open('ChatGPT திறக்கிறேன்', 'https://chatgpt.com/');
+  else if (/வாட்ஸ்|whatsapp/.test(c))
+    open('வாட்ஸ்அப் திறக்கிறேன்', 'https://wa.me/');
+  else if (/நேரம்|time|டைம்/.test(c))
+    speak('இப்போ நேரம் ' + new Date().toLocaleTimeString('ta-IN', {hour:'numeric', minute:'2-digit'}));
+  else if (/வணக்கம்|ஹலோ|hello/.test(c))
+    speak('ஹாய் பாஸ்! என்ன செய்யணும் சொல்லுங்க!');
+  else
+    ask(cmd);
+}
+
+// Gemini + Google Search. The key stays only in this phone's browser.
+async function ask(question) {
+  let key = localStorage.getItem('gkey');
+  if (!key) {
+    key = (prompt('உங்க Gemini API key-ஐ paste பண்ணுங்க') || '').trim();
+    if (!key) return speak('API key வேணும்');
+    localStorage.setItem('gkey', key);
+  }
+  reply.textContent = 'தேடுறேன்...';
+  try {
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'x-goog-api-key': key},
+      body: JSON.stringify({
+        contents: [{parts: [{text: 'தமிழில் 2-3 சின்ன வாக்கியங்களில், markdown இல்லாமல் பதில் சொல்: ' + question}]}],
+        tools: [{google_search: {}}]
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      if (/api key/i.test(data.error.message)) localStorage.removeItem('gkey');
+      reply.textContent = 'பிழை: ' + data.error.message;
+      return;
+    }
+    const c = data.candidates[0];
+    speak(c.content.parts.map(p => p.text || '').join(''));
+    document.getElementById('sources').innerHTML = c.groundingMetadata?.searchEntryPoint?.renderedContent || '';
+  } catch (e) {
+    reply.textContent = 'பதில் கிடைக்கல. Internet-ஐ பார்த்து மறுபடி கேளுங்க.';
+  }
+}
+
+document.getElementById('mic').onclick = () => {
+  if (!Rec) return speak('இதை Chrome-ல திறங்க');
+  speechSynthesis.cancel();
+  const r = new Rec();
+  r.lang = 'ta-IN';
+  r.onresult = e => { const t = e.results[0][0].transcript; heard.textContent = t; run(t); };
+  r.onerror = e => heard.textContent = 'கேட்க முடியல (' + e.error + '). Mic அனுமதி கொடுத்து மறுபடி அழுத்துங்க.';
+  heard.textContent = 'கேட்கிறேன்...';
+  r.start();
+};
+</script>
+</body>
+</html>
